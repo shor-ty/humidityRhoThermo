@@ -2,7 +2,7 @@
   =========                 |
   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
    \\    /   O peration     | Website:  https://openfoam.org
-    \\  /    A nd           | Copyright (C) 2011-2021 OpenFOAM Foundation
+    \\  /    A nd           | Copyright (C) 2011-2025 OpenFOAM Foundation
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
 License
@@ -28,7 +28,7 @@ Description
     Base-class for fluid thermodynamic properties based on density.
 
 See also
-    Foam::basicThermo
+    Foam::fluidThermo
 
 SourceFiles
     humidityRhoThermo.C
@@ -38,8 +38,9 @@ SourceFiles
 #ifndef humidityRhoThermo_H
 #define humidityRhoThermo_H
 
+#include "HumidityRhoThermo.H"
+#include "pureThermo.H"
 #include "fluidThermo.H"
-#include "runTimeSelectionTables.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -64,10 +65,21 @@ public:
         //- Forward declare the composite class
         class composite;
 
+    // Public Typedefs
+
+        //- The derived type
+        template<class MixtureType>
+        using DerivedThermoType =
+            HumidityRhoThermo<BasicThermo<MixtureType, composite>>;
+
+        //- The derived name
+        static word derivedThermoName()
+        {
+            return "heHumidityRhoThermo";
+        }
 
     //- Runtime type information
     TypeName("humidityRhoThermo");
-
 
     //- Declare run-time constructor selection table
     declareRunTimeSelectionTable
@@ -79,13 +91,12 @@ public:
         (mesh, phaseName)
     );
 
-
     // Selectors
 
         //- Standard selection based on fvMesh
         static autoPtr<humidityRhoThermo> New
         (
-            const fvMesh&,
+            const fvMesh& mesh,
             const word& phaseName=word::null
         );
 
@@ -104,27 +115,16 @@ public:
             //- Density for patch [kg/m^3]
             virtual tmp<scalarField> rho(const label patchi) const = 0;
 
+            //- Return the thermodynamic density field [kg/m^3]
+            //  This is used by solvers which create a separate continuity rho
+            virtual tmp<volScalarField> renameRho();
+
             //- Return non-const access to the local density field [kg/m^3]
             virtual volScalarField& rho() = 0;
 
-            //- Old-time density [kg/m^3]
-            virtual tmp<volScalarField> rho0() const = 0;
-
             //- Add the given density correction to the density field.
-            //  Used to update the density field following pressure solution
-            virtual void correctRho(const volScalarField& deltaRho) = 0;
-
-            //- Compressibility [s^2/m^2]
-            virtual const volScalarField& psi() const = 0;
-
-
-        // Access to transport state variables
-
-            //- Dynamic viscosity of mixture [kg/m/s]
-            virtual tmp<volScalarField> mu() const = 0;
-
-            //- Dynamic viscosity of mixture for patch [kg/m/s]
-            virtual tmp<scalarField> mu(const label patchi) const = 0;
+            //  Used to update the density field following pressure solution.
+            virtual void correctRho(const volScalarField& deltaRho);
 };
 
 
@@ -141,14 +141,8 @@ protected:
     // Protected data
 
         //- Density field [kg/m^3]
-        //  Named 'thermo:rho' to avoid (potential) conflict with solver density
+        //  Named 'rho' to avoid (potential) conflict with solver density
         volScalarField rho_;
-
-        //- Compressibility [s^2/m^2]
-        volScalarField psi_;
-
-        //- Dynamic viscosity [kg/m/s]
-        volScalarField mu_;
     
         //- Relative humidity [-]
         volScalarField relHum_;
@@ -188,11 +182,8 @@ public:
 
     // Constructors
 
-        //- Construct from mesh and phase name
-        implementation(const fvMesh&, const word& phaseName);
-
-        //- Construct from mesh, dictionary and phase name
-        implementation(const fvMesh&, const dictionary&, const word& phaseName);
+        //- Construct from dictionary, mesh  and phase name
+        implementation(const dictionary&, const fvMesh&, const word& phaseName);
 
         //- Disallow default bitwise copy construction
         implementation(const implementation&) = delete;
@@ -215,25 +206,6 @@ public:
             //- Return non-const access to the local density field [kg/m^3]
             virtual volScalarField& rho();
 
-            //- Old-time density [kg/m^3]
-            virtual tmp<volScalarField> rho0() const;
-
-            //- Add the given density correction to the density field.
-            //  Used to update the density field following pressure solution
-            virtual void correctRho(const volScalarField& deltaRho);
-
-            //- Compressibility [s^2/m^2]
-            virtual const volScalarField& psi() const;
-
-
-        // Access to transport state variables
-
-            //- Dynamic viscosity of mixture [kg/m/s]
-            virtual tmp<volScalarField> mu() const;
-
-            //- Dynamic viscosity of mixture for patch [kg/m/s]
-            virtual tmp<scalarField> mu(const label patchi) const;
-
         // Read
 
             virtual void readMethod();
@@ -248,12 +220,15 @@ public:
 
 
 /*---------------------------------------------------------------------------*\
-                    Class humidityRhoThermo::composite Declaration
+                 Class humidityRhoThermo::composite Declaration
 \*---------------------------------------------------------------------------*/
+
+
 
 class humidityRhoThermo::composite
 :
     public basicThermo::implementation,
+    public pureThermo,
     public fluidThermo::implementation,
     public humidityRhoThermo::implementation
 {
@@ -261,19 +236,21 @@ public:
 
     // Constructors
 
-        //- Construct from mesh and phase name
+        //- Construct from dictionary, mesh and phase name
+        template<class MixtureType>
         composite
         (
-            const fvMesh& mesh,
-            const word& phaseName
+             const dictionary& dict,
+             const MixtureType& mixture,
+             const fvMesh& mesh,
+             const word& phaseName
         )
         :
-            basicThermo::implementation(mesh, phaseName),
-            fluidThermo::implementation(mesh, phaseName),
-            humidityRhoThermo::implementation(mesh, phaseName)
+            basicThermo::implementation(dict, mesh, phaseName),
+            fluidThermo::implementation(dict, mesh, phaseName),
+            humidityRhoThermo::implementation(dict, mesh, phaseName)
         {}
 };
-
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 

@@ -2,7 +2,7 @@
   =========                 |
   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
    \\    /   O peration     | Website:  https://openfoam.org
-    \\  /    A nd           | Copyright (C) 2011-2021 OpenFOAM Foundation
+    \\  /    A nd           | Copyright (C) 2011-2025 OpenFOAM Foundation
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
 License
@@ -24,8 +24,6 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "humidityRhoThermo.H"
-#include "volFields.H"
-#include "fixedHumidityFvPatchScalarField.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -40,193 +38,8 @@ namespace Foam
 
 Foam::humidityRhoThermo::implementation::implementation
 (
-    const fvMesh& mesh,
-    const word& phaseName
-)
-:
-    rho_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:rho", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimDensity
-    ),
-
-    psi_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:psi", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimensionSet(0, -2, 2, 0, 0)
-    ),
-
-    mu_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:mu", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimensionSet(1, -1, -1, 0, 0)
-    ),
-
-    relHum_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:relHum", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::READ_IF_PRESENT,
-            IOobject::AUTO_WRITE
-        ),
-        mesh,
-        dimless
-    ),
-
-    waterMass_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:waterMass", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimMass
-    ),
-
-    waterVapor_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:waterVapor", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimDensity
-    ),
-
-    maxWaterVapor_
-    (
-        IOobject
-        (
-            phasePropertyName("maxWaterVapor", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimDensity
-    ),
-
-    specificHumidity_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:specificHumidity", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::READ_IF_PRESENT,
-            IOobject::AUTO_WRITE
-        ),
-        mesh,
-        dimless
-    ),
-
-    maxSpecificHumidity_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:maxSpecificHumidity", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimless
-    ),
-
-    pSatH2O_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:pSatH2O", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimPressure
-    ),
-
-    partialPressureH2O_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:partialPressureH2O", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimPressure
-    ),
-
-    method_("buck"),
-
-    initWithRelHumidity_(false),
-
-    muEff_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:muEff", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimensionSet(1,-1,-1,0,0,0,0)
-    )
-{
-    // Read or build the specificHumidity field
-    readOrInitSpecificHumidity();
-
-    readMethod();
-}
-
-
-Foam::humidityRhoThermo::implementation::implementation
-(
-    const fvMesh& mesh,
     const dictionary& dict,
+    const fvMesh& mesh,
     const word& phaseName
 )
 :
@@ -234,8 +47,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:rho", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("rho", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -244,40 +57,12 @@ Foam::humidityRhoThermo::implementation::implementation
         dimDensity
     ),
 
-    psi_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:psi", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimensionSet(0, -2, 2, 0, 0)
-    ),
-
-    mu_
-    (
-        IOobject
-        (
-            phasePropertyName("thermo:mu", phaseName),
-            mesh.time().timeName(),
-            mesh,
-            IOobject::NO_READ,
-            IOobject::NO_WRITE
-        ),
-        mesh,
-        dimensionSet(1, -1, -1, 0, 0)
-    ),
-
     relHum_
     (
         IOobject
         (
-            phasePropertyName("thermo:relHum", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("relHum", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::READ_IF_PRESENT,
             IOobject::AUTO_WRITE
@@ -290,8 +75,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:waterMass", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("waterMass", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -304,8 +89,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:waterVapor", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("waterVapor", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -319,7 +104,7 @@ Foam::humidityRhoThermo::implementation::implementation
         IOobject
         (
             phasePropertyName("maxWaterVapor", phaseName),
-            mesh.time().timeName(),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -332,8 +117,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:specificHumidity", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("specificHumidity", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::READ_IF_PRESENT,
             IOobject::AUTO_WRITE
@@ -346,8 +131,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:maxSpecificHumidity", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("maxSpecificHumidity", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -360,8 +145,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:pSatH2O", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("pSatH2O", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -374,8 +159,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:partialPressureH2O", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("partialPressureH2O", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -392,8 +177,8 @@ Foam::humidityRhoThermo::implementation::implementation
     (
         IOobject
         (
-            phasePropertyName("thermo:muEff", phaseName),
-            mesh.time().timeName(),
+            phasePropertyName("muEff", phaseName),
+            mesh.time().name(),
             mesh,
             IOobject::NO_READ,
             IOobject::NO_WRITE
@@ -420,7 +205,6 @@ Foam::autoPtr<Foam::humidityRhoThermo> Foam::humidityRhoThermo::New
     return basicThermo::New<humidityRhoThermo>(mesh, phaseName);
 }
 
-
 // * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * //
 
 Foam::humidityRhoThermo::~humidityRhoThermo()
@@ -432,6 +216,18 @@ Foam::humidityRhoThermo::implementation::~implementation()
 
 
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
+
+Foam::tmp<Foam::volScalarField> Foam::humidityRhoThermo::renameRho()
+{
+    rho().rename(phasePropertyName(Foam::typedName<humidityRhoThermo>("rho")));
+    return rho();
+}
+
+
+void Foam::humidityRhoThermo::correctRho(const volScalarField& deltaRho)
+{
+    rho() += deltaRho;
+}
 
 Foam::tmp<Foam::volScalarField> Foam::humidityRhoThermo::implementation::rho() const
 {
@@ -454,39 +250,6 @@ Foam::volScalarField& Foam::humidityRhoThermo::implementation::rho()
 }
 
 
-Foam::tmp<Foam::volScalarField> Foam::humidityRhoThermo::implementation::rho0() const
-{
-    return rho_.oldTime();
-}
-
-
-void Foam::humidityRhoThermo::implementation::correctRho(const volScalarField& deltaRho)
-{
-    rho_ += deltaRho;
-}
-
-
-const Foam::volScalarField& Foam::humidityRhoThermo::implementation::psi() const
-{
-    return psi_;
-}
-
-
-Foam::tmp<Foam::volScalarField> Foam::humidityRhoThermo::implementation::mu() const
-{
-    return mu_;
-}
-
-
-Foam::tmp<Foam::scalarField> Foam::humidityRhoThermo::implementation::mu
-(
-    const label patchi
-) const
-{
-    return mu_.boundaryField()[patchi];
-}
-
-
 void Foam::humidityRhoThermo::implementation::readMethod()
 {
     //- Change method with respect to fixedHumidity BC
@@ -496,27 +259,27 @@ void Foam::humidityRhoThermo::implementation::readMethod()
             this->rho_.mesh().lookupObject<IOList<word>>("methodName")[0];
     }
 
-    Info<< "Saturation pressure calculation based on "
-        << method_ << "\n" << endl;
+    Info << "Saturation pressure calculation based on "
+         << method_ << "\n" << endl;
 }
 
 
 void Foam::humidityRhoThermo::implementation::readOrInitSpecificHumidity()
 {
     // specificHumidity field is available and was read before
-    if (specificHumidity_.typeHeaderOk<volScalarField>())
+    if (specificHumidity_.headerOk())
     {
-        Info<< "Initilize humidity by using the thermo:specificHumidity field\n"
-            << endl;
+        Info << "Initilize humidity by using the specificHumidity field\n"
+             << endl;
 
         return;
     }
 
     // Relative humidity field not provided
-    if (!relHum_.typeHeaderOk<volScalarField>())
+    if (!relHum_.headerOk())
     {
         FatalErrorInFunction
-            << "Neither the thermo:specificHumidity or the thermo:relHum "
+            << "Neither the specificHumidity or the relHum "
             << "field was provided in the time-folder"
             << exit(FatalError);
     }
@@ -524,7 +287,7 @@ void Foam::humidityRhoThermo::implementation::readOrInitSpecificHumidity()
     {
         initWithRelHumidity_ = true;
 
-        Info<< "Initilize humidity by using the thermo:relHum field\n"
+        Info<< "Initilize humidity by using the relHum field\n"
             << endl;
     }
 }
